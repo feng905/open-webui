@@ -2972,16 +2972,17 @@ async def register_client(request, client_id: str) -> bool:
             # Static credentials: rebuild from admin-provided credentials + fresh metadata
             info = connection.get('info') or {}
             oauth_client_id = info.get('oauth_client_id') or ''
-            oauth_client_secret = info.get('oauth_client_secret') or ''
-            if not oauth_client_id or not oauth_client_secret:
+            oauth_client_secret = info.get('oauth_client_secret')
+            if not oauth_client_id:
                 # Fall back to blob for backward compatibility
                 existing_client_info = info.get('oauth_client_info', '')
                 if not existing_client_info:
                     log.error(f'No stored OAuth client info for static client {client_id}')
                     return False
                 existing_data = decrypt_data(existing_client_info)
-                oauth_client_id = oauth_client_id or existing_data.get('client_id', '')
-                oauth_client_secret = oauth_client_secret or existing_data.get('client_secret', '')
+                oauth_client_id = existing_data.get('client_id', '')
+                if oauth_client_secret is None:
+                    oauth_client_secret = existing_data.get('client_secret')
             oauth_client_info = await get_oauth_client_info_with_static_credentials(
                 request,
                 client_id,
@@ -2989,6 +2990,7 @@ async def register_client(request, client_id: str) -> bool:
                 oauth_client_id=oauth_client_id,
                 oauth_client_secret=oauth_client_secret,
                 oauth_scope=oauth_scope,
+                oauth_resource=info.get('oauth_resource'),
             )
         else:
             oauth_client_info = await get_oauth_client_info_with_dynamic_client_registration(
@@ -2997,6 +2999,7 @@ async def register_client(request, client_id: str) -> bool:
                 server_url,
                 oauth_server_key,
                 oauth_scope=oauth_scope,
+                oauth_resource=(connection.get('info') or {}).get('oauth_resource'),
             )
     except InvalidToken:
         log.error(

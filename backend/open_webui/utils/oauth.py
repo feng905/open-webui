@@ -588,6 +588,7 @@ async def get_oauth_client_info_with_dynamic_client_registration(
     oauth_server_url: str,
     oauth_server_key: Optional[str] = None,
     oauth_scope: str | None = None,
+    oauth_resource: str | None = None,
 ) -> OAuthClientInformationFull:
     try:
         webui_url = await Config.get('webui.url')
@@ -605,7 +606,7 @@ async def get_oauth_client_info_with_dynamic_client_registration(
 
         # Attempt to fetch OAuth server metadata to get registration endpoint & scopes
         resource_metadata = await get_protected_resource_metadata(oauth_server_url)
-        resource = resource_metadata.resource
+        resource = normalize_oauth_resource(oauth_resource) or resource_metadata.resource
 
         # Prefer the resource-specific scopes from the Protected Resource Metadata
         # (RFC 9728) over the AS's full scopes_supported catalog, for least
@@ -700,13 +701,16 @@ async def get_oauth_client_info_with_static_credentials(
     client_id: str,
     oauth_server_url: str,
     oauth_client_id: str,
-    oauth_client_secret: str,
+    oauth_client_secret: str | None,
     oauth_scope: str | None = None,
+    oauth_resource: str | None = None,
 ) -> OAuthClientInformationFull:
     """
     Build an OAuthClientInformationFull from user-provided static credentials.
     Performs server metadata discovery to resolve authorization/token endpoints,
     but skips dynamic client registration entirely.
+
+    A missing secret means a public client (PKCE, token_endpoint_auth_method=none).
     """
     try:
         webui_url = await Config.get('webui.url')
@@ -715,7 +719,7 @@ async def get_oauth_client_info_with_static_credentials(
 
         # Discover server metadata (authorization endpoint, token endpoint, scopes, etc.)
         resource_metadata = await get_protected_resource_metadata(oauth_server_url)
-        resource = resource_metadata.resource
+        resource = normalize_oauth_resource(oauth_resource) or resource_metadata.resource
         oauth_server_metadata, oauth_server_metadata_url = await _get_oauth_server_metadata(
             oauth_server_url, resource_metadata
         )
@@ -728,21 +732,23 @@ async def get_oauth_client_info_with_static_credentials(
             ' '.join(resource_metadata.scopes_supported) if resource_metadata.scopes_supported else None
         )
 
-        # Determine token_endpoint_auth_method
-        token_endpoint_auth_method = 'client_secret_post'
-        if (
-            oauth_server_metadata.token_endpoint_auth_methods_supported
-            and token_endpoint_auth_method not in oauth_server_metadata.token_endpoint_auth_methods_supported
-        ):
-            # List order is no preference; prefer a method that sends the secret
-            if 'client_secret_basic' in oauth_server_metadata.token_endpoint_auth_methods_supported:
-                token_endpoint_auth_method = 'client_secret_basic'
-            else:
-                token_endpoint_auth_method = oauth_server_metadata.token_endpoint_auth_methods_supported[0]
+        # Determine token_endpoint_auth_method. No secret means a public client,
+        # which must authenticate with `none` and rely on PKCE.
+        if not oauth_client_secret:
+            token_endpoint_auth_method = 'none'
+        else:
+            token_endpoint_auth_method = 'client_secret_post'
+            supported_methods = oauth_server_metadata.token_endpoint_auth_methods_supported
+            if supported_methods and token_endpoint_auth_method not in supported_methods:
+                # List order is no preference; prefer a method that sends the secret
+                if 'client_secret_basic' in supported_methods:
+                    token_endpoint_auth_method = 'client_secret_basic'
+                else:
+                    token_endpoint_auth_method = supported_methods[0]
 
         oauth_client_info = OAuthClientInformationFull(
             client_id=oauth_client_id,
-            client_secret=oauth_client_secret,
+            client_secret=oauth_client_secret or None,
             redirect_uris=[redirect_uri],
             grant_types=['authorization_code', 'refresh_token'],
             response_types=['code'],
@@ -773,9 +779,11 @@ def resolve_oauth_client_info(connection: dict) -> dict:
     data = decrypt_data(info.get('oauth_client_info', ''))
 
     if connection.get('auth_type') == 'oauth_2.1_static':
-        if info.get('oauth_client_id') and info.get('oauth_client_secret'):
+        if info.get('oauth_client_id'):
             data['client_id'] = info['oauth_client_id']
-            data['client_secret'] = info['oauth_client_secret']
+        # Public clients (PKCE) have no secret; an explicit empty value clears one.
+        if 'oauth_client_secret' in info:
+            data['client_secret'] = info.get('oauth_client_secret') or None
 
     return data
 
@@ -784,6 +792,19 @@ def normalize_oauth_resource_parameter(value: str | None) -> OAuthResourceParame
     if value in OAUTH_RESOURCE_PARAMETER_MODES:
         return value
     return 'auto'
+
+
+def normalize_oauth_resource(value: str | None) -> str | None:
+    """Validate an RFC 8707 resource indicator: an absolute http(s) URI, no fragment."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    parsed = urllib.parse.urlparse(value)
+    if parsed.scheme not in ('https', 'http') or not parsed.netloc or parsed.fragment:
+        return None
+    return value
 
 
 def get_connection_oauth_resource_parameter(connection: dict) -> OAuthResourceParameterMode:
@@ -800,10 +821,27 @@ def apply_connection_oauth_options(connection: dict, oauth_client_info: dict) ->
     oauth_scope = info.get('oauth_scope') or config.get('oauth_scope')
     oauth_scope = ' '.join(oauth_scope.replace(',', ' ').split()) if oauth_scope else None
 
+    mode = get_connection_oauth_resource_parameter(connection)
     options = {
         **oauth_client_info,
-        'oauth_resource_parameter': get_connection_oauth_resource_parameter(connection),
+        'oauth_resource_parameter': mode,
     }
+
+    # RFC 8707 resource indicator. An operator-provided value wins over discovery;
+    # when the connection explicitly asks to include the parameter but protected
+    # resource metadata advertised none, the MCP endpoint itself is the resource.
+    manual_resource = normalize_oauth_resource(info.get('oauth_resource') or config.get('oauth_resource'))
+    if manual_resource:
+        options['resource'] = manual_resource
+        # An explicit value is an explicit intent to send it; auto's scope heuristic
+        # must not silently drop it.
+        if mode == 'auto':
+            options['oauth_resource_parameter'] = 'include'
+    elif mode == 'include' and not options.get('resource'):
+        fallback_resource = normalize_oauth_resource(connection.get('url'))
+        if fallback_resource:
+            options['resource'] = fallback_resource
+
     if oauth_scope:
         options['scope'] = oauth_scope
     return options

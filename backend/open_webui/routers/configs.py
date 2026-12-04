@@ -188,6 +188,10 @@ class OAuthClientRegistrationForm(BaseModel):
     client_secret: str | None = None
     oauth_server_url: str | None = None
     oauth_scope: str | None = None
+    # RFC 8707 resource indicator; overrides the value discovered from metadata.
+    oauth_resource: str | None = None
+    # Static registration even without a secret (public client using PKCE).
+    oauth_static: bool = False
 
 
 @router.post('/oauth/clients/register')
@@ -207,8 +211,9 @@ async def register_oauth_client(
 
         oauth_server_url = form_data.oauth_server_url if form_data.oauth_server_url else form_data.url
 
-        if form_data.client_secret:
-            # Static credentials: skip dynamic registration, build from provided credentials
+        if form_data.oauth_static or form_data.client_secret:
+            # Static credentials: skip dynamic registration, build from provided credentials.
+            # A missing secret means a public client (PKCE).
             oauth_client_info = await get_oauth_client_info_with_static_credentials(
                 request,
                 oauth_client_id,
@@ -216,10 +221,15 @@ async def register_oauth_client(
                 oauth_client_id=form_data.client_id,
                 oauth_client_secret=form_data.client_secret,
                 oauth_scope=form_data.oauth_scope,
+                oauth_resource=form_data.oauth_resource,
             )
         else:
             oauth_client_info = await get_oauth_client_info_with_dynamic_client_registration(
-                request, oauth_client_id, oauth_server_url, oauth_scope=form_data.oauth_scope
+                request,
+                oauth_client_id,
+                oauth_server_url,
+                oauth_scope=form_data.oauth_scope,
+                oauth_resource=form_data.oauth_resource,
             )
         return {
             'status': True,
