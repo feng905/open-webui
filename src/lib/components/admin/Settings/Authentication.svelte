@@ -104,6 +104,7 @@
 		OAUTH_CLIENT_SECRET: $i18n.t('settings.admin.authentication.clientSecret.label'),
 		OPENID_REDIRECT_URI: $i18n.t('settings.admin.authentication.redirectUri.label'),
 		OAUTH_SCOPES: $i18n.t('settings.admin.authentication.scopes.label'),
+		OAUTH_AUTHORIZE_PARAMS: $i18n.t('settings.admin.authentication.authorizeParams.label'),
 		OAUTH_EMAIL_CLAIM: $i18n.t('settings.admin.authentication.emailClaim.label'),
 		OAUTH_USERNAME_CLAIM: $i18n.t('settings.admin.authentication.usernameClaim.label'),
 		OAUTH_PICTURE_CLAIM: $i18n.t('settings.admin.authentication.pictureClaim.label'),
@@ -835,6 +836,21 @@
 									class={inputClass}
 									placeholder="openid email profile"
 									bind:value={oauthConfig.OAUTH_SCOPES}
+								/>
+							</AdminSettingField>
+
+							<AdminSettingField
+								label={$i18n.t('settings.admin.authentication.authorizeParams.label')}
+								description={$i18n.t('settings.admin.authentication.authorizeParams.description')}
+								forId="oauth-authorize-params"
+							>
+								<Textarea
+									id="oauth-authorize-params"
+									className="w-full text-sm"
+									rows={3}
+									bind:value={oauthConfig.OAUTH_AUTHORIZE_PARAMS}
+									placeholder={'{"prompt": "login"}'}
+									required={false}
 								/>
 							</AdminSettingField>
 						</div>
