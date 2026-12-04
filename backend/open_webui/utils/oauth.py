@@ -234,11 +234,36 @@ OAUTH_RUNTIME_CONFIG = {
         OAUTH_UPDATE_EMAIL_ON_LOGIN,
     ),
     'OAUTH_AUDIENCE': ('oauth.audience', OAUTH_AUDIENCE),
+    'OAUTH_AUTHORIZE_PARAMS': ('oauth.authorize_params', OAUTH_AUTHORIZE_PARAMS),
 }
 
 
 def _default_value(value):
     return getattr(value, 'value', value)
+
+
+def normalize_oauth_authorize_params(value) -> dict:
+    """Normalize extra OIDC authorization parameters.
+
+    Accepts a JSON object, or a JSON string coming from the admin form. These are
+    provider-specific options (prompt, login_hint, audience, RFC 8707 resource, ...)
+    that improve sign-in compatibility with different identity providers.
+    """
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return {}
+        try:
+            value = JSONCodec.loads(text)
+        except Exception:
+            log.warning('Ignoring OAUTH_AUTHORIZE_PARAMS: not valid JSON')
+            return {}
+    if not isinstance(value, dict):
+        log.warning('Ignoring OAUTH_AUTHORIZE_PARAMS: must be a JSON object')
+        return {}
+    return {str(key): item for key, item in value.items() if item is not None}
 
 
 def _get_claim(claims: dict, claim: str) -> list | str | int | None:
@@ -1592,6 +1617,11 @@ class OAuthManager(OAuthSessionRefresher):
                 else:
                     refresh_data['client_secret'] = client.client_secret
 
+            # RFC 8707: keep the resource indicator on refresh when configured.
+            authorize_params = normalize_oauth_authorize_params(auth_config.OAUTH_AUTHORIZE_PARAMS)
+            if authorize_params.get('resource'):
+                refresh_data['resource'] = authorize_params['resource']
+
             # Add scope if available in client kwargs (some providers require it on refresh)
             if (
                 hasattr(client, 'client_kwargs')
@@ -1966,8 +1996,11 @@ class OAuthManager(OAuthSessionRefresher):
         kwargs = {}
         if auth_config.OAUTH_AUDIENCE:
             kwargs['audience'] = auth_config.OAUTH_AUDIENCE
-        if OAUTH_AUTHORIZE_PARAMS:
-            kwargs.update(OAUTH_AUTHORIZE_PARAMS)
+        # Provider-specific options (prompt, login_hint, audience, RFC 8707 resource,
+        # ...) appended to the sign-in request for better IdP compatibility.
+        authorize_params = normalize_oauth_authorize_params(auth_config.OAUTH_AUTHORIZE_PARAMS)
+        if authorize_params:
+            kwargs.update(authorize_params)
 
         return await client.authorize_redirect(request, redirect_uri, **kwargs)
 

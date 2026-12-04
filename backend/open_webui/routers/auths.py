@@ -1422,6 +1422,8 @@ class OAuthConfigForm(BaseModel):
     OAUTH_PICTURE_CLAIM: str | None = None
     OAUTH_SUB_CLAIM: str | None = None
     OAUTH_AUDIENCE: str | None = None
+    # JSON object of extra parameters for the authorization request (RFC 8707 resource, etc.)
+    OAUTH_AUTHORIZE_PARAMS: str | dict | None = None
 
     # Profile update toggles
     OAUTH_UPDATE_EMAIL_ON_LOGIN: bool | None = None
@@ -1470,6 +1472,7 @@ OAUTH_CONFIG_KEYS = {
     'OAUTH_PICTURE_CLAIM': 'oauth.picture_claim',
     'OAUTH_SUB_CLAIM': 'oauth.sub_claim',
     'OAUTH_AUDIENCE': 'oauth.audience',
+    'OAUTH_AUTHORIZE_PARAMS': 'oauth.authorize_params',
     'OAUTH_UPDATE_EMAIL_ON_LOGIN': 'oauth.update_email_on_login',
     'OAUTH_UPDATE_NAME_ON_LOGIN': 'oauth.update_name_on_login',
     'OAUTH_UPDATE_PICTURE_ON_LOGIN': 'oauth.update_picture_on_login',
@@ -1481,12 +1484,27 @@ def _format_oauth_form_value(field: str, value):
     if field == 'OAUTH_BLOCKED_GROUPS' and isinstance(value, list):
         # Preserve commas in group names and regex patterns when the form is saved.
         return JSONCodec.dumps(value)
+    if field == 'OAUTH_AUTHORIZE_PARAMS':
+        # Edit as JSON text; an empty object is shown as an empty field.
+        return JSONCodec.dumps(value) if isinstance(value, dict) and value else ''
     if field in OAUTH_COMMA_LIST_FIELDS and isinstance(value, list):
         return ','.join(str(item) for item in value)
     return value
 
 
 def _parse_oauth_update_value(field: str, value):
+    if field == 'OAUTH_AUTHORIZE_PARAMS':
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return {}
+            try:
+                value = JSONCodec.loads(text)
+            except Exception:
+                raise ValueError('OAUTH_AUTHORIZE_PARAMS must be a valid JSON object')
+        if not isinstance(value, dict):
+            raise ValueError('OAUTH_AUTHORIZE_PARAMS must be a valid JSON object')
+        return value
     if field in OAUTH_COMMA_LIST_FIELDS and isinstance(value, str):
         return [item.strip() for item in value.split(',') if item.strip()]
     if field in {'OAUTH_TIMEOUT', 'OAUTH_CLIENT_TIMEOUT'} and value == '':
@@ -1526,9 +1544,10 @@ async def get_oauth_config(request: Request, user=Depends(get_admin_user)):
 async def update_oauth_config(request: Request, form_data: OAuthConfigForm, user=Depends(get_admin_user)):
     try:
         oauth_client_kwargs(form_data.OAUTH_SCOPES, form_data.OAUTH_TIMEOUT, form_data.OAUTH_CODE_CHALLENGE_METHOD)
+        updates = oauth_config_updates(form_data.model_dump(exclude_none=True))
     except ValueError as e:
         raise HTTPException(400, detail=str(e))
-    await Config.upsert(oauth_config_updates(form_data.model_dump(exclude_none=True)))
+    await Config.upsert(updates)
     return await get_oauth_config_values()
 
 

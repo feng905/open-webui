@@ -3445,6 +3445,7 @@ DEFAULT_CONFIG = {
     'oauth.update_name_on_login': OAUTH_UPDATE_NAME_ON_LOGIN,
     'oauth.update_email_on_login': OAUTH_UPDATE_EMAIL_ON_LOGIN,
     'oauth.audience': OAUTH_AUDIENCE,
+    'oauth.authorize_params': OAUTH_AUTHORIZE_PARAMS,
     'ldap.enable': ENABLE_LDAP,
     'ldap.server.label': LDAP_SERVER_LABEL,
     'ldap.server.host': LDAP_SERVER_HOST,

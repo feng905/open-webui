@@ -3406,6 +3406,8 @@
 	"settings.admin.authentication.attributeForMail.label": "邮箱属性",
 	"settings.admin.authentication.attributeForUsername.description": "用作用户名的 LDAP 属性。",
 	"settings.admin.authentication.attributeForUsername.label": "用户名属性",
+	"settings.admin.authentication.authorizeParams.description": "以 JSON 对象形式追加到 OIDC 授权请求的额外参数，用于提升不同服务提供商的登录兼容性，例如 prompt、login_hint、audience、resource 等。",
+	"settings.admin.authentication.authorizeParams.label": "授权请求参数",
 	"settings.admin.authentication.autoRedirect.description": "从登录页直接发送用户到 OAuth 服务提供商。",
 	"settings.admin.authentication.autoRedirect.label": "自动重定向",
 	"settings.admin.authentication.blockedGroups.description": "禁止登录的服务提供商组。",

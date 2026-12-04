@@ -3425,6 +3425,8 @@
 	"settings.admin.authentication.attributeForMail.label": "Attribute for Mail",
 	"settings.admin.authentication.attributeForUsername.description": "LDAP attribute used as the username.",
 	"settings.admin.authentication.attributeForUsername.label": "Attribute for Username",
+	"settings.admin.authentication.authorizeParams.description": "Extra parameters appended to the OIDC authorization request as a JSON object. Use provider-specific options that improve sign-in compatibility, such as prompt, login_hint, audience or resource.",
+	"settings.admin.authentication.authorizeParams.label": "Authorization Parameters",
 	"settings.admin.authentication.autoRedirect.description": "Send users directly to the OAuth provider from the sign-in page.",
 	"settings.admin.authentication.autoRedirect.label": "Auto Redirect",
 	"settings.admin.authentication.blockedGroups.description": "Provider groups blocked from signing in.",
