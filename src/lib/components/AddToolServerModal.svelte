@@ -68,6 +68,7 @@
 	let oauthClientSecret = '';
 	let oauthServerUrl = '';
 	let oauthScope = '';
+	let oauthResource = '';
 	let oauthResourceParameter = 'auto';
 
 	let enable = true;
@@ -119,8 +120,9 @@
 			return;
 		}
 
-		if (auth_type === 'oauth_2.1_static' && (!oauthClientId || !oauthClientSecret)) {
-			toast.error($i18n.t('Please enter Client ID and Client Secret'));
+		// A static public client (PKCE) has no secret, so only the ID is required.
+		if (auth_type === 'oauth_2.1_static' && !oauthClientId) {
+			toast.error($i18n.t('Please enter Client ID'));
 			return;
 		}
 
@@ -139,10 +141,14 @@
 			client_secret?: string;
 			oauth_server_url?: string;
 			oauth_scope?: string;
+			oauth_resource?: string;
+			oauth_static?: boolean;
 		} = {
 			url: url,
 			client_id: id,
+			oauth_static: auth_type === 'oauth_2.1_static',
 			...(oauthScope ? { oauth_scope: oauthScope } : {}),
+			...(oauthResource ? { oauth_resource: oauthResource } : {}),
 			...(auth_type === 'oauth_2.1_static'
 				? { client_secret: oauthClientSecret, oauth_server_url: oauthServerUrl }
 				: {})
@@ -216,6 +222,7 @@
 					? {
 							...(oauthServerUrl ? { oauth_server_url: oauthServerUrl } : {}),
 							...(oauthScope ? { oauth_scope: oauthScope } : {}),
+							...(oauthResource ? { oauth_resource: oauthResource } : {}),
 							oauth_resource_parameter: oauthResourceParameter
 						}
 					: {})
@@ -267,6 +274,7 @@
 					name = data.info.name ?? '';
 					description = data.info.description ?? '';
 					oauthScope = data.info.oauth_scope ?? '';
+					oauthResource = data.info.oauth_resource ?? '';
 					oauthResourceParameter = data.info.oauth_resource_parameter ?? 'auto';
 				}
 
@@ -311,6 +319,7 @@
 					...(type === 'mcp' && ['oauth_2.1', 'oauth_2.1_static'].includes(auth_type)
 						? {
 								...(oauthScope ? { oauth_scope: oauthScope } : {}),
+								...(oauthResource ? { oauth_resource: oauthResource } : {}),
 								oauth_resource_parameter: oauthResourceParameter
 							}
 						: {})
@@ -402,6 +411,7 @@
 				...(type === 'mcp' && oauthAuthTypes.includes(auth_type)
 					? {
 							...(oauthScope ? { oauth_scope: oauthScope } : {}),
+							...(oauthResource ? { oauth_resource: oauthResource } : {}),
 							oauth_resource_parameter: oauthResourceParameter
 						}
 					: {}),
@@ -442,6 +452,7 @@
 		oauthClientSecret = '';
 		oauthServerUrl = '';
 		oauthScope = '';
+		oauthResource = '';
 		oauthResourceParameter = 'auto';
 
 		enable = true;
@@ -474,6 +485,7 @@
 			oauthClientSecret = connection.info?.oauth_client_secret ?? '';
 			oauthServerUrl = connection.info?.oauth_server_url ?? '';
 			oauthScope = connection.info?.oauth_scope ?? '';
+			oauthResource = connection.info?.oauth_resource ?? '';
 			oauthResourceParameter = connection.info?.oauth_resource_parameter ?? 'auto';
 
 			enable = connection.config?.enable ?? true;
@@ -824,6 +836,9 @@
 													placeholder={$i18n.t('Client Secret')}
 													required={false}
 												/>
+												<div class="text-xs text-base-500">
+													{$i18n.t('Leave the secret empty for public clients that use PKCE.')}
+												</div>
 												<div class="flex flex-1 items-center">
 													<input
 														class={`w-full text-sm ${inputClass}`}
@@ -993,6 +1008,25 @@
 												<option value="include">{$i18n.t('Include')}</option>
 												<option value="omit">{$i18n.t('Omit')}</option>
 											</select>
+										</div>
+									</div>
+								</div>
+
+								<div class="flex gap-2 mt-2">
+									<div class="flex flex-col w-full">
+										<label for="oauth-resource" class={`mb-0.5 text-xs text-base-500`}
+											>{$i18n.t('OAuth Resource (RFC 8707)')}</label
+										>
+
+										<div class="flex flex-1 items-center">
+											<input
+												id="oauth-resource"
+												class={`w-full text-sm ${inputClass}`}
+												type="text"
+												bind:value={oauthResource}
+												placeholder={$i18n.t('Use discovered resource')}
+												autocomplete="off"
+											/>
 										</div>
 									</div>
 								</div>

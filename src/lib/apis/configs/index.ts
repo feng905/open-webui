@@ -317,6 +317,8 @@ type RegisterOAuthClientForm = {
 	client_secret?: string;
 	oauth_server_url?: string;
 	oauth_scope?: string;
+	oauth_resource?: string;
+	oauth_static?: boolean;
 };
 
 export const registerOAuthClient = async (
