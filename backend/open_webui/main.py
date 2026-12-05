@@ -2474,6 +2474,7 @@ async def get_app_config(request: Request):
         'ui.i18n',
         'ui.prompt_suggestions',
         'ui.prompt_suggestions_i18n',
+        'ui.prompt_suggestions_enabled',
         'code_execution.engine',
         'code_interpreter.engine',
         'audio.realtime.enabled',
@@ -2605,6 +2606,7 @@ async def get_app_config(request: Request):
                 'default_pinned_models': config.get('ui.default_pinned_models'),
                 'default_prompt_suggestions': config.get('ui.prompt_suggestions'),
                 'default_prompt_suggestions_i18n': config.get('ui.prompt_suggestions_i18n'),
+                'default_prompt_suggestions_enabled': config.get('ui.prompt_suggestions_enabled', False),
                 **({'user_count': user_count} if user_count is not None else {}),
                 'code': {
                     'engine': config.get('code_execution.engine'),

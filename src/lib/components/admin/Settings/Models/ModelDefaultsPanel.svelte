@@ -19,6 +19,7 @@
 	import ToolsSelector from '$lib/components/workspace/Models/ToolsSelector.svelte';
 	import MachineSelector from '$lib/components/workspace/Models/MachineSelector.svelte';
 	import LanguageModeSelect from '$lib/components/common/LanguageModeSelect.svelte';
+	import Switch from '$lib/components/common/Switch.svelte';
 	import LocalizedPromptSuggestions from '$lib/components/workspace/Models/LocalizedPromptSuggestions.svelte';
 	import { metaMachineIdOf } from '$lib/utils/machines';
 
@@ -41,6 +42,7 @@
 	let builtinTools = {};
 	let promptSuggestions = [];
 	let useDefaultPromptSuggestions = false;
+	let promptSuggestionsEnabled = false;
 	let promptSuggestionsI18n = {};
 	let languages = [];
 	let editingLocale = '';
@@ -67,7 +69,8 @@
 			promptSuggestions: useDefaultPromptSuggestions
 				? null
 				: promptSuggestions.filter((p) => p.content !== ''),
-			promptSuggestionsI18n
+			promptSuggestionsI18n,
+			promptSuggestionsEnabled
 		});
 
 	const updateDirty = async () => {
@@ -111,6 +114,7 @@
 			{}
 		);
 		promptSuggestionsI18n = $appConfig?.default_prompt_suggestions_i18n ?? {};
+		promptSuggestionsEnabled = $appConfig?.default_prompt_suggestions_enabled ?? false;
 		languages = await getLanguages();
 		savedSnapshot = getSnapshot();
 		dirty = false;
@@ -149,10 +153,12 @@
 			const suggestionsRes = await setDefaultPromptSuggestions(
 				localStorage.token,
 				useDefaultPromptSuggestions ? null : promptSuggestions,
-				promptSuggestionsI18n
+				promptSuggestionsI18n,
+				promptSuggestionsEnabled
 			);
 			promptSuggestions = suggestionsRes?.suggestions ?? promptSuggestions;
 			promptSuggestionsI18n = suggestionsRes?.i18n ?? promptSuggestionsI18n;
+			promptSuggestionsEnabled = suggestionsRes?.enabled ?? promptSuggestionsEnabled;
 			await appConfig.set(await getBackendConfig());
 			savedSnapshot = getSnapshot();
 			dirty = false;
@@ -290,7 +296,7 @@
 							<ModelSettingsLabel
 								label={$i18n.t('settings.admin.models.defaults.promptSuggestions.label')}
 								description={$i18n.t(
-									'Set the starter prompts shown in new chats when a model uses default prompt suggestions.'
+									'Prompt suggestions are off by default. Turn them on to show starter prompts in new chats; the list below is used when a model does not define its own suggestions.'
 								)}
 							/>
 						</span>
@@ -306,35 +312,47 @@
 							on:change={updateDirty}
 							on:input={updateDirty}
 						>
-							<LocalizedPromptSuggestions
-								bind:promptSuggestions
-								bind:localizedPromptSuggestions={promptSuggestionsI18n}
-								locale={editingLocale}
-								localeLabel={editingLocaleLabel}
-								onChange={() => {
-									if (!editingLocale) useDefaultPromptSuggestions = false;
-									updateDirty();
-								}}
-							>
-								<svelte:fragment slot="label">
-									{#if !editingLocale && !useDefaultPromptSuggestions}
-										<button
-											type="button"
-											class="shrink-0 px-1 py-0.5 text-xs text-base-500 transition hover:text-base-700 dark:text-base-400 dark:hover:text-base-200"
-											on:click={resetPromptSuggestions}
-										>
-											{$i18n.t('Reset to Defaults')}
-										</button>
-									{/if}
-								</svelte:fragment>
-								<LanguageModeSelect
-									slot="language"
-									bind:value={editingLocale}
-									{languages}
-									translatedLocales={translatedPromptLocales}
-									className="w-fit max-w-[10rem]"
+							<div class="flex items-center justify-between gap-2 px-1 py-1">
+								<span class="text-xs text-base-600 dark:text-base-400">
+									{$i18n.t('Show prompt suggestions')}
+								</span>
+								<Switch
+									bind:state={promptSuggestionsEnabled}
+									on:change={updateDirty}
+									ariaLabel={$i18n.t('Show prompt suggestions')}
 								/>
-							</LocalizedPromptSuggestions>
+							</div>
+							{#if promptSuggestionsEnabled}
+								<LocalizedPromptSuggestions
+									bind:promptSuggestions
+									bind:localizedPromptSuggestions={promptSuggestionsI18n}
+									locale={editingLocale}
+									localeLabel={editingLocaleLabel}
+									onChange={() => {
+										if (!editingLocale) useDefaultPromptSuggestions = false;
+										updateDirty();
+									}}
+								>
+									<svelte:fragment slot="label">
+										{#if !editingLocale && !useDefaultPromptSuggestions}
+											<button
+												type="button"
+												class="shrink-0 px-1 py-0.5 text-xs text-base-500 transition hover:text-base-700 dark:text-base-400 dark:hover:text-base-200"
+												on:click={resetPromptSuggestions}
+											>
+												{$i18n.t('Reset to Defaults')}
+											</button>
+										{/if}
+									</svelte:fragment>
+									<LanguageModeSelect
+										slot="language"
+										bind:value={editingLocale}
+										{languages}
+										translatedLocales={translatedPromptLocales}
+										className="w-fit max-w-[10rem]"
+									/>
+								</LocalizedPromptSuggestions>
+							{/if}
 						</div>
 					{/if}
 				</div>

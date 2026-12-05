@@ -3,6 +3,7 @@
 	import { getContext } from 'svelte';
 	import { settings, WEBUI_NAME } from '$lib/stores';
 	import { WEBUI_VERSION } from '$lib/constants';
+	import Wrench from '$lib/components/icons/Wrench.svelte';
 
 	const i18n = getContext('i18n');
 
@@ -10,6 +11,8 @@
 	export let className = '';
 	export let inputValue = '';
 	export let onSelect = () => {};
+	/** 可选：返回该建议所需的工具名，有值时在条目下方轻量标注 */
+	export let getToolTag: (prompt: any) => string | null = () => null;
 
 	let sortedPrompts = [];
 
@@ -88,6 +91,7 @@
 			class="max-h-36 overflow-auto scrollbar-none items-start {className}"
 		>
 			{#each filteredPrompts as prompt, idx (prompt.id || `${prompt.content}-${idx}`)}
+				{@const toolTag = getToolTag(prompt)}
 				<div role="listitem" class="contents">
 					<button
 						class="waterfall flex flex-col flex-1 shrink-0 w-full justify-between
@@ -96,31 +100,39 @@
 						style="animation-delay: {idx * 45}ms"
 						on:click={() => onSelect({ type: 'prompt', data: prompt.content })}
 					>
-						<div class="flex flex-col text-left leading-snug">
-							{#if prompt.title && prompt.title[0] !== ''}
-								<div
-									class="text-sm font-normal group-hover:text-base-950 dark:text-base-300 dark:group-hover:text-base-0 transition line-clamp-1"
-								>
-									{prompt.title[0]}
-								</div>
-								<div
-									class="text-xs text-base-600 group-hover:text-base-900 dark:text-base-400 dark:group-hover:text-base-100 font-normal line-clamp-1"
-								>
-									{prompt.title[1]}
-								</div>
-							{:else}
-								<div
-									class="text-sm font-normal group-hover:text-base-950 dark:text-base-300 dark:group-hover:text-base-0 transition line-clamp-1"
-								>
-									{prompt.content}
-								</div>
-								<div
-									class="text-xs text-base-600 group-hover:text-base-900 dark:text-base-400 dark:group-hover:text-base-100 font-normal line-clamp-1"
-								>
-									{$i18n.t('Prompt')}
-								</div>
-							{/if}
+					<div class="flex flex-col text-left leading-snug">
+						{#if prompt.title && prompt.title[0] !== ''}
+							<div
+								class="text-sm font-normal group-hover:text-base-950 dark:text-base-300 dark:group-hover:text-base-0 transition line-clamp-1"
+							>
+								{prompt.title[0]}
+							</div>
+							<div
+								class="text-xs text-base-600 group-hover:text-base-900 dark:text-base-400 dark:group-hover:text-base-100 font-normal line-clamp-1"
+							>
+								{prompt.title[1]}
+							</div>
+						{:else}
+							<div
+								class="text-sm font-normal group-hover:text-base-950 dark:text-base-300 dark:group-hover:text-base-0 transition line-clamp-1"
+							>
+								{prompt.content}
+							</div>
+							<div
+								class="text-xs text-base-600 group-hover:text-base-900 dark:text-base-400 dark:group-hover:text-base-100 font-normal line-clamp-1"
+							>
+								{$i18n.t('Prompt')}
+							</div>
+						{/if}
+					</div>
+					{#if toolTag}
+						<div
+							class="mt-0.5 flex items-center gap-1 text-[0.6875rem] text-base-400 dark:text-base-500"
+						>
+							<Wrench className="size-3" strokeWidth="1.8" />
+							<span class="truncate">{toolTag}</span>
 						</div>
+					{/if}
 					</button>
 				</div>
 			{/each}

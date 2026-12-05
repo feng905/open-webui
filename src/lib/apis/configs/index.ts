@@ -564,7 +564,8 @@ export const setRouterModelsConfig = async (token: string, config: object) => {
 export const setDefaultPromptSuggestions = async (
 	token: string,
 	promptSuggestions: any[] | null,
-	promptSuggestionsI18n: Record<string, any> = {}
+	promptSuggestionsI18n: Record<string, any> = {},
+	enabled?: boolean
 ) => {
 	let error = null;
 
@@ -576,7 +577,8 @@ export const setDefaultPromptSuggestions = async (
 		},
 		body: JSON.stringify({
 			suggestions: promptSuggestions,
-			i18n: promptSuggestionsI18n
+			i18n: promptSuggestionsI18n,
+			...(enabled === undefined ? {} : { enabled })
 		})
 	})
 		.then(async (res) => {

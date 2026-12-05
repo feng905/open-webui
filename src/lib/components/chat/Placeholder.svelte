@@ -12,13 +12,14 @@
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder, recentChats, refreshRecentChats } from '$lib/stores';
+	import { config, user, selectedFolder, recentChats, refreshRecentChats, tools } from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
 		resolveLocalizedModelName,
 		resolveLocalizedModelPromptSuggestions,
-		resolveLocalizedPromptSuggestions
+		resolveLocalizedPromptSuggestions,
+		resolvePromptSuggestionToolTag
 	} from '$lib/utils/localizedContent';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 	import { firstNameOf, getGreeting } from '$lib/utils/greeting';
@@ -127,20 +128,26 @@
 	$: showGreeting = !!firstName && !selectedModelDescription;
 	$: greeting = getGreeting((key, options) => $i18n.t(key, options), firstName);
 	// The model's own suggestions come first, then recent chats, then the default suggestions.
-	$: modelSuggestionPrompts =
-		resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
-		resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language);
-	$: showRecentChats = !modelSuggestionPrompts?.length && ($recentChats?.length ?? 0) > 0;
+	// Suggestions are opt-in. Without the admin switch, neither model-level nor
+	// global suggestions are rendered; the recent list is the only thing shown.
+	$: suggestionsEnabled = $config?.default_prompt_suggestions_enabled === true;
+	$: modelSuggestionPrompts = suggestionsEnabled
+		? (resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
+			resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language))
+		: null;
+	// 推荐与最近并列展示：有最近会话即可显示，不再与模型建议互斥。
+	$: showRecentChats = ($recentChats?.length ?? 0) > 0;
+	$: selectedSuggestionPrompts = suggestionsEnabled
+		? (modelSuggestionPrompts ??
+			resolveLocalizedPromptSuggestions(
+				$config?.default_prompt_suggestions,
+				$config?.default_prompt_suggestions_i18n ?? {},
+				$i18n.language,
+				(key) => $i18n.t(key)
+			))
+		: [];
 	// Until recent chats first load, show neither rather than flash the defaults.
-	$: waitingForRecentChats = !modelSuggestionPrompts?.length && $recentChats === null;
-	$: selectedSuggestionPrompts =
-		modelSuggestionPrompts ??
-		resolveLocalizedPromptSuggestions(
-			$config?.default_prompt_suggestions,
-			$config?.default_prompt_suggestions_i18n ?? {},
-			$i18n.language,
-			(key) => $i18n.t(key)
-		);
+	$: waitingForRecentChats = !selectedSuggestionPrompts?.length && $recentChats === null;
 
 	onMount(() => {
 		refreshRecentChats(localStorage.token);
@@ -390,24 +397,36 @@
 		</div>
 
 		<div class="mx-auto max-w-2xl mt-3" in:fade={{ duration: 200, delay: 200 }}>
-			<!-- Held at the height of either list, so the centred composer doesn't jump when it arrives. -->
+			<!-- 推荐 / 最近并列；窄屏自动堆叠，保持列表本身的朴素风格。 -->
 			<div class="mx-5 min-h-[10.5rem]">
 				{#if !$temporary}
 					<ContinueFolders />
 				{/if}
-				{#if showRecentChats}
-					<div in:fade={{ duration: 150 }}>
-						<RecentChats chats={$recentChats} showIdentifier={!selectedSuggestionPrompts?.length} />
-					</div>
-				{:else if !waitingForRecentChats}
-					<div in:fade={{ duration: 150 }}>
-						<Suggestions
-							suggestionPrompts={selectedSuggestionPrompts}
-							inputValue={prompt}
-							{onSelect}
-						/>
-					</div>
-				{/if}
+				<div
+					class="grid grid-cols-1 gap-x-8 gap-y-4 {(selectedSuggestionPrompts?.length ?? 0) > 0 &&
+					showRecentChats
+						? '@xl:grid-cols-2'
+						: ''}"
+				>
+					{#if !waitingForRecentChats && selectedSuggestionPrompts?.length}
+						<div class="min-w-0" in:fade={{ duration: 150 }}>
+							<Suggestions
+								suggestionPrompts={selectedSuggestionPrompts}
+								inputValue={prompt}
+								{onSelect}
+								getToolTag={(p) => resolvePromptSuggestionToolTag(p, $tools, $i18n.language)}
+							/>
+						</div>
+					{/if}
+					{#if showRecentChats}
+						<div class="min-w-0" in:fade={{ duration: 150 }}>
+							<RecentChats
+								chats={$recentChats}
+								showIdentifier={!selectedSuggestionPrompts?.length}
+							/>
+						</div>
+					{/if}
+				</div>
 			</div>
 		</div>
 	{/if}

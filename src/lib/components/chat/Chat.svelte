@@ -106,7 +106,10 @@
 	import { routeAvatarAnimation } from '$lib/utils/voice-avatar';
 	import { createTemporaryChatId, isSavedChatId, isTemporaryChatId } from '$lib/utils/chatId';
 	import { canUseTemporaryChats } from '$lib/utils/settings-access';
-	import { resolveLocalizedModelPromptSuggestions } from '$lib/utils/localizedContent';
+	import {
+		resolveLocalizedModelPromptSuggestions,
+		resolvePromptSuggestionToolTag
+	} from '$lib/utils/localizedContent';
 	import { resumeTemporaryChat } from '$lib/apis';
 	import {
 		applyResponseStreamEvent,
@@ -376,11 +379,13 @@
 		selectedModelIds = selectedModels;
 	}
 	$: modelSuggestionPrompts =
-		resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
-		resolveLocalizedModelPromptSuggestions(
-			($models ?? []).find((model) => model.id === selectedModels[selectedModelIdx]),
-			$i18n.language
-		);
+		$config?.default_prompt_suggestions_enabled === true
+			? (resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
+				resolveLocalizedModelPromptSuggestions(
+					($models ?? []).find((model) => model.id === selectedModels[selectedModelIdx]),
+					$i18n.language
+				))
+			: null;
 	let serverContextUsage = null;
 	let contextUsage = null;
 
@@ -6685,6 +6690,8 @@
 												suggestionPrompts={modelSuggestionPrompts}
 												inputValue={prompt}
 												{onSelect}
+												getToolTag={(p) =>
+													resolvePromptSuggestionToolTag(p, $tools, $i18n.language)}
 											/>
 										</div>
 									{/if}

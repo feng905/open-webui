@@ -466,6 +466,7 @@ type Config = {
 	default_pinned_models?: string | null;
 	default_prompt_suggestions: PromptSuggestion[] | null;
 	default_prompt_suggestions_i18n?: Record<string, { suggestion_prompts: PromptSuggestion[] }>;
+	default_prompt_suggestions_enabled?: boolean;
 	features: {
 		enable_encrypted_channels?: boolean;
 		slim?: boolean;
@@ -535,6 +536,7 @@ type Config = {
 type PromptSuggestion = {
 	content: string;
 	title: [string, string];
+	tools?: string[];
 };
 
 export type SessionUser = {
