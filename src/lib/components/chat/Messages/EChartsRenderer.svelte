@@ -310,6 +310,7 @@
 				style="height:{chart ? height : PLACEHOLDER_HEIGHT}px"
 				role="img"
 				aria-label={$i18n.t('Chart')}
+				data-echarts-chart
 			></div>
 
 			{#if !chart && !errorMessage}

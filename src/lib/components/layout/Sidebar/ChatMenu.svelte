@@ -132,7 +132,13 @@
 </script>
 
 {#if chat && showFullMessages}
-	<div class="hidden w-full h-full flex-col">
+	<!-- Laid out off-screen instead of display:none so ECharts canvases get a real
+	     size and can be captured for the PDF export. -->
+	<div
+		class="w-full h-full flex-col"
+		style="position: fixed; left: -10000px; top: 0; width: 800px; visibility: hidden; pointer-events: none;"
+		aria-hidden="true"
+	>
 		<div id="full-messages-container">
 			<Messages
 				className="h-full flex pt-4 pb-8 w-full"

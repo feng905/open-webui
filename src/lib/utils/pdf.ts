@@ -159,49 +159,168 @@ const waitForRender = (element: HTMLElement) =>
 		setTimeout(done, 10000);
 	});
 
+// The export tree is mounted off-screen (position:fixed; left:-10000px). Keep it
+// laid out rather than display:none so ECharts canvases have a real size, and
+// make sure virtualized messages are measurable before cloning.
+const revealVirtualizedContent = (container: HTMLElement) => {
+	const elements = Array.from(container.querySelectorAll<HTMLElement>('.message-virtualized'));
+	const previous = elements.map((element) => element.style.contentVisibility);
+	elements.forEach((element) => (element.style.contentVisibility = 'visible'));
+	return () => {
+		elements.forEach((element, index) => {
+			element.style.contentVisibility = previous[index];
+		});
+	};
+};
+
+// If a caller passes a hidden container, give it a measurable off-screen layout
+// for the duration of the export. Returns a restore callback.
+const ensureMeasurableLayout = (container: HTMLElement) => {
+	if (container.getBoundingClientRect().width > 0) return () => {};
+
+	const saved: Array<{
+		element: HTMLElement;
+		display: string;
+		position: string;
+		left: string;
+		top: string;
+		width: string;
+	}> = [];
+	let node: HTMLElement | null = container;
+	while (node && node !== document.body) {
+		if (getComputedStyle(node).display === 'none') {
+			saved.push({
+				element: node,
+				display: node.style.display,
+				position: node.style.position,
+				left: node.style.left,
+				top: node.style.top,
+				width: node.style.width
+			});
+			node.style.display = 'block';
+			node.style.position = 'fixed';
+			node.style.left = '-10000px';
+			node.style.top = '0';
+			node.style.width = '800px';
+		}
+		node = node.parentElement;
+	}
+	if (!saved.some((entry) => entry.element === container)) {
+		saved.push({
+			element: container,
+			display: container.style.display,
+			position: container.style.position,
+			left: container.style.left,
+			top: container.style.top,
+			width: container.style.width
+		});
+		container.style.width = '800px';
+	}
+	return () => {
+		for (const entry of saved) {
+			entry.element.style.display = entry.display;
+			entry.element.style.position = entry.position;
+			entry.element.style.left = entry.left;
+			entry.element.style.top = entry.top;
+			entry.element.style.width = entry.width;
+		}
+	};
+};
+
+// Wait until every ECharts canvas has been laid out and drawn. Without this the
+// clone can contain empty or undersized canvases (e.g. a chart initialized
+// inside a hidden tree, where ECharts falls back to a 100px-wide canvas).
+const waitForChartCanvases = async (container: HTMLElement, timeout = 3000) => {
+	const chartRoots = Array.from(container.querySelectorAll<HTMLElement>('[data-echarts-chart]'));
+	if (chartRoots.length === 0) return;
+
+	const isReady = () =>
+		chartRoots.every((root) => {
+			const rootWidth = root.getBoundingClientRect().width;
+			if (rootWidth <= 0) return false;
+			const canvases = Array.from(root.querySelectorAll('canvas'));
+			return (
+				canvases.length > 0 &&
+				canvases.every((canvas) => {
+					const rect = canvas.getBoundingClientRect();
+					return (
+						rect.width > 0 &&
+						rect.height > 0 &&
+						canvas.width >= Math.floor(rootWidth * 0.75)
+					);
+				})
+			);
+		});
+
+	const start = performance.now();
+	while (performance.now() - start < timeout) {
+		if (isReady()) {
+			// Let ECharts finish the resize redraw before the bitmap is read.
+			await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+			await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+			return;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	console.warn('PDF export: chart canvas was not ready in time.');
+};
+
 export const saveChatPdf = async (container: HTMLElement, filename: string) => {
 	// Equations, diagrams, and multi-model responses render after the messages mount.
 	await waitForRender(container);
 
-	const element = container.cloneNode(true) as HTMLElement;
-	element.classList.add('text-base-1000', 'dark:text-base-0');
-	Object.assign(element.style, { width: '800px', position: 'absolute', left: '-9999px' });
-
-	// A cloned <canvas> carries no bitmap, so charts (ECharts) would export blank.
-	// Replace every cloned canvas with an <img> built from the live canvas pixels.
-	const liveCanvases = Array.from(container.querySelectorAll('canvas'));
-	const clonedCanvases = Array.from(element.querySelectorAll('canvas'));
-	liveCanvases.forEach((canvas, index) => {
-		const target = clonedCanvases[index];
-		if (!target || canvas.width === 0 || canvas.height === 0) return;
-		try {
-			const image = document.createElement('img');
-			image.src = canvas.toDataURL('image/png');
-			image.className = target.className;
-			const { width, height } = canvas.getBoundingClientRect();
-			image.style.cssText = target.style.cssText;
-			image.style.width = `${width}px`;
-			image.style.height = `${height}px`;
-			target.replaceWith(image);
-		} catch {
-			// Ignore canvases that cannot be read (e.g. tainted by external images).
-		}
-	});
-
-	const setStyle = (selector: string, style: Partial<CSSStyleDeclaration>) =>
-		element
-			.querySelectorAll<HTMLElement>(selector)
-			.forEach((child) => Object.assign(child.style, style));
-	setStyle('.message-virtualized', { contentVisibility: 'visible' });
-	setStyle('.buttons', { opacity: '0' });
-	setStyle('pre code', { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
-	setStyle('[id^="responses-container-"]', { flexDirection: 'column', paddingRight: '8px' });
-
-	document.body.appendChild(element);
+	const restoreLayout = ensureMeasurableLayout(container);
+	const restoreVirtualized = revealVirtualizedContent(container);
 	try {
-		await saveElementPdf(element, filename);
+		await waitForChartCanvases(container);
+
+		const element = container.cloneNode(true) as HTMLElement;
+		element.classList.add('text-base-1000', 'dark:text-base-0');
+		Object.assign(element.style, { width: '800px', position: 'absolute', left: '-9999px' });
+
+		// A cloned <canvas> carries no bitmap, so charts (ECharts) would export blank.
+		// Replace every cloned canvas with an <img> built from the live canvas pixels.
+		const liveCanvases = Array.from(container.querySelectorAll('canvas'));
+		const clonedCanvases = Array.from(element.querySelectorAll('canvas'));
+		const chartImages: HTMLImageElement[] = [];
+		liveCanvases.forEach((canvas, index) => {
+			const target = clonedCanvases[index];
+			if (!target || canvas.width === 0 || canvas.height === 0) return;
+			try {
+				const image = document.createElement('img');
+				image.src = canvas.toDataURL('image/png');
+				image.className = target.className;
+				const { width, height } = canvas.getBoundingClientRect();
+				image.style.cssText = target.style.cssText;
+				image.style.width = `${width}px`;
+				image.style.height = `${height}px`;
+				target.replaceWith(image);
+				chartImages.push(image);
+			} catch {
+				// Ignore canvases that cannot be read (e.g. tainted by external images).
+			}
+		});
+
+		const setStyle = (selector: string, style: Partial<CSSStyleDeclaration>) =>
+			element
+				.querySelectorAll<HTMLElement>(selector)
+				.forEach((child) => Object.assign(child.style, style));
+		setStyle('.message-virtualized', { contentVisibility: 'visible' });
+		setStyle('.buttons', { opacity: '0' });
+		setStyle('pre code', { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
+		setStyle('[id^="responses-container-"]', { flexDirection: 'column', paddingRight: '8px' });
+
+		document.body.appendChild(element);
+		try {
+			// Data-URL images still decode asynchronously; html2canvas must not run first.
+			await Promise.all(chartImages.map((image) => image.decode().catch(() => {})));
+			await saveElementPdf(element, filename);
+		} finally {
+			element.remove();
+		}
 	} finally {
-		element.remove();
+		restoreVirtualized();
+		restoreLayout();
 	}
 };
 
