@@ -167,6 +167,27 @@ export const saveChatPdf = async (container: HTMLElement, filename: string) => {
 	element.classList.add('text-base-1000', 'dark:text-base-0');
 	Object.assign(element.style, { width: '800px', position: 'absolute', left: '-9999px' });
 
+	// A cloned <canvas> carries no bitmap, so charts (ECharts) would export blank.
+	// Replace every cloned canvas with an <img> built from the live canvas pixels.
+	const liveCanvases = Array.from(container.querySelectorAll('canvas'));
+	const clonedCanvases = Array.from(element.querySelectorAll('canvas'));
+	liveCanvases.forEach((canvas, index) => {
+		const target = clonedCanvases[index];
+		if (!target || canvas.width === 0 || canvas.height === 0) return;
+		try {
+			const image = document.createElement('img');
+			image.src = canvas.toDataURL('image/png');
+			image.className = target.className;
+			const { width, height } = canvas.getBoundingClientRect();
+			image.style.cssText = target.style.cssText;
+			image.style.width = `${width}px`;
+			image.style.height = `${height}px`;
+			target.replaceWith(image);
+		} catch {
+			// Ignore canvases that cannot be read (e.g. tainted by external images).
+		}
+	});
+
 	const setStyle = (selector: string, style: Partial<CSSStyleDeclaration>) =>
 		element
 			.querySelectorAll<HTMLElement>(selector)

@@ -229,6 +229,8 @@
 				lang={token?.lang ?? ''}
 				code={token?.text ?? ''}
 				{attributes}
+				{done}
+				{compactPreview}
 				save={save && !markdown?.document}
 				preview={preview && !markdown?.document}
 				run={!markdown?.document}

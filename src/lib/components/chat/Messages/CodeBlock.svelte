@@ -4,7 +4,7 @@
 	import { getContext, onMount, tick, onDestroy } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import type { i18n as i18nType } from 'i18next';
-	import { config, pyodideWorker as pyodideWorkerStore, visibleControls } from '$lib/stores';
+	import { config, pyodideWorker as pyodideWorkerStore, settings, visibleControls } from '$lib/stores';
 
 	import { createPyodideWorker } from '$lib/pyodide/createPyodideWorker';
 	import { executeCode } from '$lib/apis/utils';
@@ -15,12 +15,14 @@
 		renderVegaVisualization,
 		unescapeHtml
 	} from '$lib/utils';
+	import { isChartLanguage } from '$lib/utils/echarts';
 
 	import 'highlight.js/styles/github-dark.min.css';
 	import equal from 'fast-deep-equal';
 
 	import CodeEditor from '$lib/components/common/CodeEditor.svelte';
 	import DiffBlock from './DiffBlock.svelte';
+	import EChartsRenderer from './EChartsRenderer.svelte';
 	import SvgPanZoom from '$lib/components/common/SVGPanZoom.svelte';
 
 	import ChevronUp from '$lib/components/icons/ChevronUp.svelte';
@@ -51,6 +53,11 @@
 	export let code = '';
 	export let attributes = {};
 
+	/** Streaming state, forwarded to the chart renderer. */
+	export let done = true;
+	/** Search/preview contexts should not load the chart runtime. */
+	export let compactPreview = false;
+
 	export let className = '';
 	export let editorClassName = '';
 	export let stickyButtonsClassName = 'top-0';
@@ -60,6 +67,8 @@
 	let _code = '';
 	$: _code = code;
 	$: isDiff = ['diff', 'patch'].includes(lang.trim().toLowerCase());
+	$: chartLang = isChartLanguage(lang);
+	$: chartClosed = markdown?.document || done || (token?.raw ?? '').slice(-4).includes('```');
 	let editingDiff = false;
 
 	let _token = null;
@@ -385,6 +394,8 @@
 	const render = async () => {
 		onUpdate(token, id);
 		if (markdown?.allowRemoteContent === false) return;
+		// Chart blocks are rendered by EChartsRenderer, not as SVG strings.
+		if (chartLang) return;
 		if (
 			lang === 'mermaid' &&
 			(markdown?.document || (token?.raw ?? '').slice(-4).includes('```'))
@@ -461,7 +472,15 @@
 		class="relative {className} flex flex-col rounded-2xl border border-base-100/30 dark:border-base-850/30 my-0.5 overflow-clip"
 		dir="ltr"
 	>
-		{#if markdown?.allowRemoteContent !== false && ['mermaid', 'vega', 'vega-lite'].includes(lang)}
+		{#if chartLang && $settings?.renderCharts !== false && markdown?.allowRemoteContent !== false}
+			<EChartsRenderer
+				id={`${id}-chart`}
+				code={code}
+				{done}
+				closed={chartClosed}
+				compact={compactPreview}
+			/>
+		{:else if markdown?.allowRemoteContent !== false && ['mermaid', 'vega', 'vega-lite'].includes(lang)}
 			{#if renderHTML}
 				<SvgPanZoom
 					className=" rounded-2xl max-h-fit overflow-hidden"

@@ -332,6 +332,9 @@ type Settings = {
 	showEmojiInCall?: boolean;
 	voiceInterruption?: boolean;
 	collapseCodeBlocks?: boolean;
+	renderCharts?: boolean;
+	progressiveCharts?: boolean;
+	chartRenderer?: 'canvas' | 'svg';
 	expandDetails?: boolean;
 	notificationSound?: boolean;
 	notificationSoundType?: NotificationSoundStyle;

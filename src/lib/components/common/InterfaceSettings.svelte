@@ -84,6 +84,8 @@
 	let temporaryChatByDefault = false;
 	let chatFadeStreamingText = true;
 	let collapseCodeBlocks = false;
+	let renderCharts = true;
+	let progressiveCharts = true;
 	let renderMarkdownInUserMessages = true;
 	let renderMarkdownInAssistantMessages = true;
 	let expandDetails = false;
@@ -363,6 +365,8 @@
 		copyFormatted = currentSettings?.copyFormatted ?? false;
 
 		collapseCodeBlocks = currentSettings?.collapseCodeBlocks ?? false;
+		renderCharts = currentSettings?.renderCharts ?? true;
+		progressiveCharts = currentSettings?.progressiveCharts ?? true;
 		renderMarkdownInUserMessages = currentSettings?.renderMarkdownInUserMessages ?? true;
 		renderMarkdownInAssistantMessages = currentSettings?.renderMarkdownInAssistantMessages ?? true;
 		expandDetails = currentSettings?.expandDetails ?? false;
@@ -1110,6 +1114,62 @@
 			{$i18n.t('settings.personal.interface.renderMarkdownInAssistantMessages.description')}
 		</p>
 	</div>
+
+	<div>
+		<div class={settingRowClass}>
+			<label
+				id="render-charts-label"
+				class={settingLabelClass}
+				for="render-charts-label-control"
+			>
+				{$i18n.t('settings.personal.interface.renderCharts.label')}
+			</label>
+
+			<div class={settingControlClass}>
+				<Switch
+					ariaLabelledbyId="render-charts-label"
+					tooltip={true}
+					bind:state={renderCharts}
+					inherited={isDefaultSetting('renderCharts')}
+					on:change={() => {
+						saveSettings({ renderCharts });
+					}}
+				/>
+			</div>
+		</div>
+		<p class={settingDescriptionClass}>
+			{$i18n.t('settings.personal.interface.renderCharts.description')}
+		</p>
+	</div>
+
+	{#if renderCharts}
+		<div>
+			<div class={settingRowClass}>
+				<label
+					id="progressive-charts-label"
+					class={settingLabelClass}
+					for="progressive-charts-label-control"
+				>
+					{$i18n.t('settings.personal.interface.progressiveCharts.label')}
+				</label>
+
+				<div class={settingControlClass}>
+					<Switch
+						ariaLabelledbyId="progressive-charts-label"
+						tooltip={true}
+						bind:state={progressiveCharts}
+						inherited={isDefaultSetting('progressiveCharts')}
+						on:change={() => {
+							saveSettings({ progressiveCharts });
+						}}
+					/>
+				</div>
+			</div>
+			<p class={settingDescriptionClass}>
+				{$i18n.t('settings.personal.interface.progressiveCharts.description')}
+			</p>
+		</div>
+	{/if}
 
 	<div>
 		<div class={settingRowClass}>
