@@ -6,6 +6,8 @@
 	import XMark from '$lib/components/icons/XMark.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
+	import { tools } from '$lib/stores';
+	import { resolveLocalizedResource } from '$lib/utils/localizedContent';
 	const i18n = getContext<any>('i18n');
 
 	export let promptSuggestions = [];
@@ -14,8 +16,9 @@
 	export let disabled = false;
 	let promptInputs: HTMLTextAreaElement[] = [];
 
-	let _promptSuggestions = [];
+	let _promptSuggestions: any[] = [];
 	let importInput: HTMLInputElement;
+	$: availableTools = ($tools ?? []) as any[];
 	const updateSuggestions = (suggestions) => {
 		if (disabled) return;
 		promptSuggestions = suggestions;
@@ -75,7 +78,9 @@
 								typeof s.content !== 'string' ||
 								(s.title != null &&
 									typeof s.title !== 'string' &&
-									(!Array.isArray(s.title) || s.title.some((part) => typeof part !== 'string')))
+									(!Array.isArray(s.title) || s.title.some((part) => typeof part !== 'string'))) ||
+								(s.tools != null &&
+									(!Array.isArray(s.tools) || s.tools.some((tool: any) => typeof tool !== 'string')))
 						)
 					)
 						throw new Error('Invalid prompt suggestions');
@@ -175,6 +180,29 @@
 							/>
 						</label>
 					{/each}
+					<label
+						class="flex min-w-0 flex-col gap-0.5 text-xs text-base-500 sm:col-span-2 dark:text-base-400"
+					>
+						<span>{$i18n.t('Required tool')}</span>
+						<select
+							{disabled}
+							class="min-w-0 w-full bg-transparent text-[0.8125rem] font-normal leading-5 text-base-900 outline-hidden dark:text-base-100"
+							aria-label={$i18n.t('Required tool')}
+							value={prompt.tools?.[0] ?? ''}
+							on:change={(e) => {
+								const value = e.currentTarget.value;
+								prompt.tools = value ? [value] : [];
+								updateSuggestions(_promptSuggestions);
+							}}
+						>
+							<option value="">{$i18n.t('No tool')}</option>
+							{#each availableTools as tool}
+								<option value={tool.id}>
+									{resolveLocalizedResource(tool, $i18n.language, 'name')}
+								</option>
+							{/each}
+						</select>
+					</label>
 				</div>
 			</details>
 		</div>

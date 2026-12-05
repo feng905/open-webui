@@ -117,6 +117,7 @@
 	import Voice from '../icons/Voice.svelte';
 	import Terminal from '../icons/Terminal.svelte';
 	import IntegrationsMenu from './MessageInput/IntegrationsMenu.svelte';
+	import ToolQuickMenu from './MessageInput/ToolQuickMenu.svelte';
 	import MachineMenu from './MessageInput/MachineMenu.svelte';
 	import PlusAlt from '../icons/PlusAlt.svelte';
 	import Dropdown from '../common/Dropdown.svelte';
@@ -341,6 +342,10 @@
 	let showInputMenu = false;
 	let inputMenuTab = '';
 	let inputMenuCloseOnOutsideClick = true;
+
+	// 新增：输入框内一键管理工具入口（关闭/快捷键由 ToolQuickMenu 自身处理）
+	let showToolQuickMenu = false;
+	let toolQuickAnchor: HTMLElement | null = null;
 
 	$: if (!showValvesModal) {
 		inputMenuCloseOnOutsideClick = true;
@@ -2737,6 +2742,49 @@
 											{/if}
 										</svelte:fragment>
 									</InputMenu>
+
+									<!-- 新增：一键管理工具入口（原 + → 工具 路径保留，共用 selectedToolIds） -->
+									{#if showToolsButton}
+									<div class="relative shrink-0" bind:this={toolQuickAnchor}>
+											<Tooltip
+												content={$i18n.t('Manage Tools', { defaultValue: '管理工具' })}
+												placement="top"
+											>
+												<button
+													type="button"
+													class="bg-transparent hover:bg-base-100 text-base-700 dark:text-base-0 dark:hover:bg-base-800 rounded-full size-[1.875rem] flex justify-center items-center outline-hidden focus:outline-hidden shrink-0 relative"
+													aria-label={$i18n.t('Manage Tools', {
+														defaultValue: '管理工具'
+													})}
+													aria-expanded={showToolQuickMenu}
+													on:click|stopPropagation={() => {
+														showToolQuickMenu = !showToolQuickMenu;
+														if (showToolQuickMenu) showInputMenu = false;
+													}}
+												>
+													<Wrench className="size-4" strokeWidth="1.6" />
+													{#if (selectedToolIds ?? []).length > 0}
+														<span
+															class="absolute -top-0.5 -right-0.5 min-w-[0.9375rem] h-[0.9375rem] px-[2px] rounded-full bg-base-800 dark:bg-base-100 text-base-0 dark:text-base-900 text-[0.625rem] font-medium leading-[0.9375rem] text-center"
+														>
+															{(selectedToolIds ?? []).length}
+														</span>
+													{/if}
+												</button>
+											</Tooltip>
+
+											<ToolQuickMenu
+												bind:show={showToolQuickMenu}
+												bind:selectedToolIds
+												oauthRedirectHandler={(tool: {
+													id: string;
+													serverId: string;
+													authType?: string | null;
+												}) => oauthRedirectHandler(tool, chatInputDraft)}
+												anchor={toolQuickAnchor}
+											/>
+										</div>
+									{/if}
 
 									<div
 										aria-hidden="true"

@@ -6,6 +6,7 @@ type LocalizedMap = Record<string, LocaleEntry>;
 export type PromptSuggestion = {
 	title: [string, string] | string[];
 	content: string;
+	tools?: string[];
 	[key: string]: any;
 };
 
@@ -214,6 +215,17 @@ export const resolveLocalizedPromptSuggestions = (
 			}
 		]
 	);
+};
+
+export const resolvePromptSuggestionToolTag = (
+	prompt: PromptSuggestion | null | undefined,
+	tools: any[] | null | undefined,
+	locale: string
+) => {
+	const toolId = prompt?.tools?.[0];
+	if (!toolId) return null;
+	const tool = (tools ?? []).find((tool) => tool?.id === toolId);
+	return tool ? resolveLocalizedResource(tool, locale, 'name') : toolId;
 };
 
 export const resolveLocalizedModelPromptSuggestions = (model: any, locale?: string | null) => {

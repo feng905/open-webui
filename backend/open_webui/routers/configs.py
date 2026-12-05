@@ -877,11 +877,13 @@ async def set_router_models_config(
 class PromptSuggestion(BaseModel):
     title: list[str]
     content: str
+    tools: list[str] | None = None
 
 
 class SetDefaultSuggestionsForm(BaseModel):
     suggestions: list[PromptSuggestion] | None
     i18n: dict[str, Any] | None = None
+    enabled: bool | None = None
 
 
 @router.post('/suggestions', response_model=dict)
@@ -891,23 +893,33 @@ async def set_default_suggestions(
     user=Depends(get_admin_user),
 ):
     data = form_data.model_dump()
-    await Config.upsert(
-        {
-            'ui.prompt_suggestions': data['suggestions'],
-            'ui.prompt_suggestions_i18n': data.get('i18n') or {},
-        }
-    )
+    suggestions = data['suggestions']
+    if suggestions is not None:
+        # Drop unset optional fields so old suggestions are not rewritten with `"tools": null`.
+        suggestions = [
+            {key: value for key, value in suggestion.items() if value is not None}
+            for suggestion in suggestions
+        ]
+    updates = {
+        'ui.prompt_suggestions': suggestions,
+        'ui.prompt_suggestions_i18n': data.get('i18n') or {},
+    }
+    # Older callers (model defaults) omit `enabled` — never flip the switch for them.
+    if data.get('enabled') is not None:
+        updates['ui.prompt_suggestions_enabled'] = data['enabled']
+    await Config.upsert(updates)
     suggestions = await Config.get('ui.prompt_suggestions')
     suggestions_i18n = await Config.get('ui.prompt_suggestions_i18n')
+    enabled = await Config.get('ui.prompt_suggestions_enabled', False)
     await publish_event(
         request,
         EVENTS.CONFIG_SUGGESTIONS_UPDATED,
         actor=user,
         subject_id='ui.prompt_suggestions',
         subject_type='config',
-        data={'count': len(suggestions or [])},
+        data={'count': len(suggestions or []), 'enabled': enabled},
     )
-    return {'suggestions': suggestions, 'i18n': suggestions_i18n}
+    return {'suggestions': suggestions, 'i18n': suggestions_i18n, 'enabled': enabled}
 
 
 # Set Banners

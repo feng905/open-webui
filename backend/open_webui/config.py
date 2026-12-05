@@ -1702,6 +1702,9 @@ except Exception as e:
 
 DEFAULT_PROMPT_SUGGESTIONS_I18N = {}
 
+# Suggestions are hidden by default: an admin opts in from Admin Settings / Models → Model defaults.
+ENABLE_PROMPT_SUGGESTIONS = os.getenv('ENABLE_PROMPT_SUGGESTIONS', 'false').lower() == 'true'
+
 try:
     model_order_list = JSONCodec.loads(os.getenv('MODEL_ORDER_LIST', '[]'))
 except Exception as e:
@@ -3259,6 +3262,7 @@ DEFAULT_CONFIG = {
     'ui.i18n': {},
     'ui.prompt_suggestions': DEFAULT_PROMPT_SUGGESTIONS,
     'ui.prompt_suggestions_i18n': DEFAULT_PROMPT_SUGGESTIONS_I18N,
+    'ui.prompt_suggestions_enabled': ENABLE_PROMPT_SUGGESTIONS,
     'ui.model_order_list': MODEL_ORDER_LIST,
     'models.default_metadata': DEFAULT_MODEL_METADATA,
     'models.default_params': DEFAULT_MODEL_PARAMS,
