@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy, getContext } from 'svelte';
+	import { onMount, onDestroy, getContext, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import type { i18n as i18nType } from 'i18next';
 	import { copyToClipboard } from '$lib/utils';
@@ -41,6 +41,9 @@
 	export let compact = false;
 
 	const PROGRESSIVE_THROTTLE_MS = 200;
+	// Compact placeholder height while a chart is still streaming. The full
+	// chart height is only applied once a valid option is about to render.
+	const PLACEHOLDER_HEIGHT = 96;
 
 	let container: HTMLDivElement | null = null;
 	let chart: EChartsType | null = null;
@@ -145,6 +148,10 @@
 		errorMessage = '';
 		errorCode = null;
 
+		// The error-only branch does not render the chart container. Wait for
+		// Svelte to create it (and apply the height) before initializing.
+		await tick();
+		if (destroyed || !container) return;
 		if (!(await ensureChart())) return;
 		if (generation !== renderGeneration || destroyed) return;
 		applyOption(parsed.option, animate);
@@ -293,24 +300,33 @@
 	>
 {:else}
 	<div class="relative w-full my-0.5">
-		<div
-			bind:this={container}
-			class="w-full rounded-2xl overflow-hidden"
-			style="height:{height}px"
-			role="img"
-			aria-label={$i18n.t('Chart')}
-		></div>
-
-		{#if !chart && !errorMessage}
+		{#if errorMessage && !chart}
+			<!-- Parse failed before any chart existed: render no chart box at all,
+			     so the error card sits directly under the message content. -->
+		{:else}
 			<div
-				class="absolute inset-0 flex items-center justify-center rounded-2xl bg-base-50/60 dark:bg-base-900/60 text-sm text-base-500 dark:text-base-400"
-			>
-				{loading ? $i18n.t('Loading chart…') : $i18n.t('Generating chart…')}
-			</div>
+				bind:this={container}
+				class="w-full rounded-2xl overflow-hidden"
+				style="height:{chart ? height : PLACEHOLDER_HEIGHT}px"
+				role="img"
+				aria-label={$i18n.t('Chart')}
+			></div>
+
+			{#if !chart && !errorMessage}
+				<div
+					class="absolute inset-0 flex items-center justify-center rounded-2xl bg-base-50/60 dark:bg-base-900/60 text-sm text-base-500 dark:text-base-400"
+				>
+					{loading ? $i18n.t('Loading chart…') : $i18n.t('Generating chart…')}
+				</div>
+			{/if}
 		{/if}
 
 		{#if errorMessage}
-			<div class="flex flex-col gap-2 border px-4 py-3 border-red-600/10 bg-red-600/10 rounded-2xl mt-2">
+			<div
+				class="flex flex-col gap-2 border px-4 py-3 border-red-600/10 bg-red-600/10 rounded-2xl {chart
+					? 'mt-2'
+					: ''}"
+			>
 				<div class="text-sm text-red-600 dark:text-red-400">{errorTitle(errorCode)}</div>
 				<div class="text-xs text-base-500 dark:text-base-400 break-words">{errorMessage}</div>
 				{#if renderSource}
@@ -321,7 +337,7 @@
 			</div>
 		{/if}
 
-		{#if chart}
+		{#if chart && !errorMessage}
 			<div class="buttons absolute top-2.5 right-2.5">
 				<div class="flex gap-1">
 					<Tooltip content={$i18n.t('Download as PNG')}>
@@ -359,7 +375,7 @@
 			</div>
 		{/if}
 
-		{#if sourceVisible && renderSource}
+		{#if sourceVisible && renderSource && !errorMessage}
 			<pre
 				class="hljs max-h-96 overflow-auto rounded-2xl bg-base-0 dark:bg-base-1000 p-4 px-5 text-xs mt-2">{code}</pre
 			>
