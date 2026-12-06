@@ -2787,19 +2787,11 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                                 'client': client,
                             }
                     except Exception:
+                        # Pre-inference connection failures never become tool calls: the
+                        # server's tools are not registered, so the model cannot invoke it.
+                        # Keep the error in server logs only; a status line in the chat is
+                        # misleading and looks like a failed tool call.
                         log.exception("Failed to connect to MCP server '%s'", server_id)
-                        if event_emitter:
-                            await event_emitter(
-                                {
-                                    'type': 'status',
-                                    'data': {
-                                        'action': 'tool_connection',
-                                        'description': f"Failed to connect to MCP server '{server_id}'",
-                                        'error': True,
-                                        'done': True,
-                                    },
-                                }
-                            )
                         continue
                 else:
                     resolved_tool_ids.append(tool_id)
