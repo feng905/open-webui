@@ -3,6 +3,8 @@
 #
 # 触发：推送 v* 标签（例如 v0.13.5），也可以在 Actions 页面手动运行。
 # 只构建 linux/amd64，不构建 arm64。
+# 构建分支固定为 feature/dev：tag 必须落在 feature/dev 上，否则任务直接失败；
+# 手动运行时默认 checkout feature/dev（可在输入框里改）。
 #
 # 需要先在本仓库 Settings → Secrets and variables → Actions 中添加：
 #   TCR_USERNAME  腾讯云账号 ID（或子账号），即 ccr 的 docker login 用户名
@@ -20,6 +22,12 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建的分支'
+        required: true
+        default: 'feature/dev'
+        type: string
 
 permissions:
   contents: read
@@ -31,6 +39,7 @@ concurrency:
 env:
   REGISTRY: ccr.ccs.tencentyun.com
   IMAGE: ccr.ccs.tencentyun.com/feng905/open-webui
+  BUILD_BRANCH: feature/dev
 
 jobs:
   build:
@@ -46,6 +55,22 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v5.1.0
+        with:
+          # tag 触发时用 tag 指向的 commit；手动触发时用输入的分支（默认 feature/dev）
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      # 保证 tag 确实打在 feature/dev 上，避免从其他分支的 tag 触发构建。
+      - name: Verify tag is on feature/dev
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin \
+            "+refs/heads/${BUILD_BRANCH}:refs/remotes/origin/${BUILD_BRANCH}"
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" "origin/${BUILD_BRANCH}"; then
+            echo "::error::tag ${GITHUB_REF_NAME} 不在 ${BUILD_BRANCH} 上，拒绝构建"
+            exit 1
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3.12.0
