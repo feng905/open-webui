@@ -1,0 +1,112 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# 在 GitHub Actions 中构建 amd64 镜像并推送到腾讯云 CCR。
+#
+# 触发：推送 v* 标签（例如 v0.13.5），也可以在 Actions 页面手动运行。
+# 只构建 linux/amd64，不构建 arm64。
+#
+# 需要先在本仓库 Settings → Secrets and variables → Actions 中添加：
+#   TCR_USERNAME  腾讯云账号 ID（或子账号），即 ccr 的 docker login 用户名
+#   TCR_PASSWORD  容器镜像服务「访问凭证」中设置的密码
+#
+# 产物：
+#   ccr.ccs.tencentyun.com/feng905/open-webui:<去掉 v 的版本号>
+#   ccr.ccs.tencentyun.com/feng905/open-webui:latest
+# 手动运行（非 tag）时只推 <package.json version>-<短 sha>，不动 latest。
+# ─────────────────────────────────────────────────────────────────────────────
+name: Build and push TCR image (amd64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-tcr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ccr.ccs.tencentyun.com
+  IMAGE: ccr.ccs.tencentyun.com/feng905/open-webui
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      # 镜像较大（torch + 模型），先清掉 runner 上不用的预装目录腾空间。
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v5.1.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3.12.0
+
+      - name: Log in to Tencent CCR
+        uses: docker/login-action@v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+
+      - name: Compute image tags
+        id: tags
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            TAGS="$(printf '%s\n' "${IMAGE}:${VERSION}" "${IMAGE}:latest")"
+          else
+            VERSION="$(jq -r .version package.json)-$(git rev-parse --short HEAD)"
+            TAGS="${IMAGE}:${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          {
+            echo 'tags<<EOF'
+            echo "${TAGS}"
+            echo 'EOF'
+          } >> "${GITHUB_OUTPUT}"
+
+      # 与上游 CI 一致：给前端构建阶段补上 Node 堆上限，避免 vite 构建 OOM。
+      # 最终镜像仍来自仓库里的 Dockerfile，只是这一行由 CI 注入。
+      - name: Prepare CI Dockerfile
+        run: |
+          awk '
+            /^FROM --platform=\$BUILDPLATFORM node:/ {
+              print
+              print "ENV NODE_OPTIONS=\"--max-old-space-size=12288\""
+              next
+            }
+            { print }
+          ' Dockerfile > "${{ runner.temp }}/Dockerfile"
+
+      - name: Build and push (linux/amd64)
+        id: build
+        uses: docker/build-push-action@v5.4.0
+        with:
+          context: .
+          file: ${{ runner.temp }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            BUILD_HASH=${{ github.sha }}
+            BUILD_CHANNEL=main
+          # 用 GitHub Actions 缓存复用 layer（上限约 10GB，未命中时只是变慢，不影响构建）
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # TCR 对 OCI attestation 的兼容性一般，关掉可避免多出额外的 manifest
+          provenance: false
+
+      - name: Verify pushed image
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "${IMAGE}:${{ steps.tags.outputs.version }}"
