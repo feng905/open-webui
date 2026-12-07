@@ -1,0 +1,55 @@
+# 使用推送到腾讯云 CCR 的自建镜像运行（与 docker-compose.yaml 二选一，不要同时启动，
+# 两者 container_name 相同）。
+#
+# 镜像由源码仓库的 Makefile 构建推送：
+#   make release          # 默认 tag = package.json 的 version，同时推 latest
+#   make release-multi    # amd64/arm64 多架构
+#
+# 用法：
+#   docker compose -f docker-compose.tcr.yaml pull
+#   docker compose -f docker-compose.tcr.yaml up -d
+#   docker compose -f docker-compose.tcr.yaml logs -f
+#
+# 指定 tag（默认 latest）：
+#   WEBUI_IMAGE_TAG=0.13.5 docker compose -f docker-compose.tcr.yaml up -d
+#
+# 配置（WEBUI_SECRET_KEY、WEBUI_URL）仍从同目录的 .env 读取。
+
+services:
+  open-webui:
+    image: ${WEBUI_IMAGE:-ccr.ccs.tencentyun.com/feng905/open-webui}:${WEBUI_IMAGE_TAG:-latest}
+    container_name: open-webui
+    ports:
+      - "3800:8080"
+    volumes:
+      # 数据持久化到当前目录下的 ./data（注意挂到 /app/backend/data，不能挂 /app/backend）
+      - ./data:/app/backend/data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    environment:
+      # ===== 基础配置 =====
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY}
+      # 必须与浏览器实际访问地址一致，否则 OIDC 登录会失败
+      WEBUI_URL: ${WEBUI_URL:-http://localhost:3800}
+
+      # ===== OIDC / SSO =====
+      ENABLE_OAUTH_SIGNUP: "true"
+      #OAUTH_CLIENT_ID: 
+      # 该 Provider 的 discovery 中 token_endpoint_auth_methods_supported 为 ["none"]，
+      # 即公共客户端（PKCE），无需 client secret；如 IdP 后续下发了 secret 再填这里
+      #OAUTH_CLIENT_SECRET: ""
+      #OAUTH_TOKEN_ENDPOINT_AUTH_METHOD: none
+      # 公共客户端必须启用 PKCE：0.13.x 中 OIDC provider 的注册条件是
+      # client_secret 非空 或 code_challenge_method 已设置，二者都没有就不会注册 provider
+      #OAUTH_CODE_CHALLENGE_METHOD: S256
+      #OPENID_PROVIDER_URL: 
+      #OAUTH_PROVIDER_NAME: 
+      OAUTH_SCOPES: openid email profile offline_access
+      # 需要在 IdP 注册的回调地址：<WEBUI_URL>/oauth/oidc/callback
+      OPENID_REDIRECT_URI: ${WEBUI_URL:-http://localhost:3000}/oauth/oidc/callback
+
+      # ===== 用户策略（可选）=====
+      # 默认 pending 需管理员审批；内部使用可改为 user
+      DEFAULT_USER_ROLE: user
+      ENABLE_OAUTH_PERSISTENT_CONFIG: "true"
+    restart: unless-stopped

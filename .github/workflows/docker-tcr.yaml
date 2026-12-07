@@ -44,7 +44,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
 
     steps:
       # 镜像较大（torch + 模型），先清掉 runner 上不用的预装目录腾空间。

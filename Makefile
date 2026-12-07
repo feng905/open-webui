@@ -54,6 +54,9 @@ REGISTRY_HOST := $(firstword $(subst /, ,$(REGISTRY)))
 VERSION    := $(shell grep -m1 '"version"' package.json | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
 TAG        ?= $(if $(VERSION),$(VERSION),dev)
 PLATFORM   ?= linux/amd64
+# 本地构建默认走国内 Debian 镜像，避开 deb.debian.org 偶发的 502。
+# 想用官方源：make ... APT_MIRROR=
+APT_MIRROR ?= mirrors.tuna.tsinghua.edu.cn
 BUILD_ARGS ?=
 
 .PHONY: login build-image push release release-multi
@@ -66,7 +69,7 @@ build-image:
 		--platform $(PLATFORM) \
 		-t $(IMAGE):$(TAG) \
 		-t $(IMAGE):latest \
-		$(BUILD_ARGS) --load .
+		$(BUILD_ARGS) --build-arg APT_MIRROR=$(APT_MIRROR) --load .
 
 push:
 	docker push $(IMAGE):$(TAG)
@@ -79,5 +82,5 @@ release-multi:
 		--platform linux/amd64,linux/arm64 \
 		-t $(IMAGE):$(TAG) \
 		-t $(IMAGE):latest \
-		$(BUILD_ARGS) --push .
+		$(BUILD_ARGS) --build-arg APT_MIRROR=$(APT_MIRROR) --push .
 
